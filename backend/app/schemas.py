@@ -48,6 +48,7 @@ class InteractionBase(BaseModel):
     raw_notes: Optional[str] = None
     ai_summary: Optional[str] = None
     sentiment: Optional[Sentiment] = Sentiment.UNKNOWN
+    key_outcomes: Optional[str] = None
     follow_up_required: bool = False
     follow_up_notes: Optional[str] = None
     follow_up_date: Optional[datetime] = None
@@ -72,6 +73,7 @@ class InteractionUpdate(BaseModel):
     raw_notes: Optional[str] = None
     ai_summary: Optional[str] = None
     sentiment: Optional[Sentiment] = None
+    key_outcomes: Optional[str] = None
     follow_up_required: Optional[bool] = None
     follow_up_notes: Optional[str] = None
     follow_up_date: Optional[datetime] = None

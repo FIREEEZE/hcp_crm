@@ -1,16 +1,16 @@
 # AI-First CRM — HCP Module: Log Interaction Screen
 
-An AI-first "Log Interaction" screen for a pharma CRM's Healthcare
-Professional (HCP) module. Field reps can log an interaction two ways:
+An **AI-driven-only** "Log Interaction" screen for a pharma CRM's Healthcare
+Professional (HCP) module. There is no manual form-filling: the rep describes
+what happened in plain language in the chat panel on the right; a
+**LangGraph** agent backed by **Groq (`gemma2-9b-it`, with
+`llama-3.3-70b-versatile` as fallback)** extracts the structured fields,
+resolves the HCP, asks for confirmation, and logs it. The panel on the left is
+a live, read-only reflection of that draft — it fills in as the conversation
+progresses, it is never typed into directly.
 
-- **Structured form** — dropdowns, chip inputs, date pickers.
-- **Chat with AI** — describe what happened in plain language; a **LangGraph**
-  agent backed by **Groq (`gemma2-9b-it`, with `llama-3.3-70b-versatile` as
-  fallback)** extracts the structured fields, resolves the HCP, asks for
-  confirmation, and logs it.
-
-Both paths share the same backend tools, so every record — however it was
-captured — is validated, summarized, and compliance-screened the same way.
+Every record is still validated, summarized, and compliance-screened by the
+same backend tools regardless of exactly how the conversation unfolded.
 
 📄 **Read [`docs/CONCEPTUAL_DESIGN.md`](docs/CONCEPTUAL_DESIGN.md) for the full
 write-up on the LangGraph agent's role and its 5+ tools** (Log Interaction,
@@ -23,8 +23,8 @@ Compliance Check).
 
 ```
 frontend/  React 18 + Redux Toolkit (Vite)
-             ├─ Form mode  -> POST /api/interactions
-             └─ Chat mode  -> POST /api/chat   (LangGraph agent, one turn per call)
+             ├─ Left panel   read-only summary, driven entirely by chat state
+             └─ Right panel  chat -> POST /api/chat  (LangGraph agent, one turn per call)
 
 backend/   FastAPI
              ├─ app/routers/         REST endpoints (hcps, interactions, chat)
@@ -54,11 +54,11 @@ MySQL (SQLAlchemy) · Google Inter font.
 
 ```bash
 cd backend
-python3 -m venv .venv
+python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-cp .env.example .env
+copy .env.example .env
 # then edit .env and set:
 #   GROQ_API_KEY=your_key_here
 #   DATABASE_URL=sqlite:///./hcp_crm.db          (zero-setup default)
@@ -82,7 +82,7 @@ docker compose up -d          # from the repo root
 ```bash
 cd frontend
 npm install
-cp .env.example .env           # VITE_API_BASE_URL=http://localhost:8000
+copy .env.example .env           # VITE_API_BASE_URL=http://localhost:8000
 npm run dev
 ```
 
@@ -92,21 +92,24 @@ Open `http://localhost:3000`.
 
 ## Using the app
 
-1. Pick an HCP from the left rail (4 demo HCPs are seeded, including two
-   named "Mehta" on purpose — try it to see the agent disambiguate).
-2. **Form mode:** fill in the structured fields and click **Log interaction**.
-3. **Chat mode:** click one of the example prompts, or type your own, e.g.:
-   > "Met Dr. Mehta today, 20 min visit, discussed the new dosing study for
-   > Drug A, went well, need to send the Phase III reprint next week."
+Type into the **AI Assistant** panel on the right, e.g.:
+> "Met Dr. Mehta today, 20 min visit, discussed the new dosing study for
+> Drug A, went well, need to send the Phase III reprint next week."
 
-   The agent will:
-   - extract structured fields via the LLM,
-   - ask which "Dr. Mehta" you mean if there's more than one match,
-   - show a draft "chart note" summary,
-   - wait for you to say **"yes"** (or tell it what to change) before saving.
-4. Any interaction logged via chat also shows up instantly in the "Recent
-   Interactions" panel and is queryable via the form/API — same database,
-   same audit trail either way.
+The agent will:
+- extract structured fields via the LLM (Groq `gemma2-9b-it`),
+- ask which "Dr. Mehta" you mean if there's more than one match (4 demo HCPs
+  are seeded, including two named "Mehta" on purpose so you can see this),
+- fill in the **Log HCP Interaction** panel on the left live as it learns more,
+- show a draft summary and wait for you to say **"yes"** (or tell it what to
+  change) before saving anything.
+
+There is no manual data entry point on this screen — every field on the left
+is disabled/read-only by design, since the brief calls for an AI-driven-only
+interaction log. The structured REST endpoints (`POST /api/interactions`,
+`PATCH /api/interactions/{id}`) still exist in the backend and are exercised
+internally by the agent's `log_interaction_tool` / `edit_interaction_tool`, and
+remain available for other integrations (e.g. a manager-facing review UI).
 
 ---
 

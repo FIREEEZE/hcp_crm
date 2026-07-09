@@ -2,11 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { sendMessage, addUserMessage, resetChat } from "../store/chatSlice";
 
-const QUICKSTARTS = [
-  "Met Dr. Mehta today, 20 min visit, discussed the new dosing study for Drug A, went well, need to send the Phase III reprint next week.",
-  "Had a call with the HCP yesterday about sample requests — dropped off 10 units of Drug B, no follow-up needed.",
-];
-
 const FIELD_LABELS = {
   hcp_name_resolved: "HCP",
   interaction_type: "Type",
@@ -35,11 +30,27 @@ function ChartNote({ draft }) {
         <div className="chart-note__row" key={label}>
           <div className="chart-note__key">{label}</div>
           <div className="chart-note__value">
-            {Array.isArray(val) ? val.map((v) => (typeof v === "object" ? `${v.product} ×${v.qty}` : v)).join(", ") : String(val)}
+            {Array.isArray(val)
+              ? val.map((v) => (typeof v === "object" ? `${v.product} ×${v.qty}` : v)).join(", ")
+              : String(val)}
           </div>
         </div>
       ))}
     </div>
+  );
+}
+
+function LogIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+      <path
+        d="M5 12l5 5L20 7"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 
@@ -62,18 +73,17 @@ export default function ChatPanel() {
   };
 
   return (
-    <div className="chat-wrap">
+    <>
+      <div className="chat-panel__header">
+        <div className="chat-panel__title">🤖 AI Assistant</div>
+        <div className="chat-panel__subtitle">Log Interaction details here via chat</div>
+      </div>
+
       <div className="chat-scroll" ref={scrollRef}>
         {messages.length === 0 && (
-          <div className="chat-quickstart">
-            <div className="hcp-card__eyebrow" style={{ marginBottom: 2 }}>
-              Try describing an interaction naturally
-            </div>
-            {QUICKSTARTS.map((q) => (
-              <button key={q} className="quickstart-chip" onClick={() => submit(q)}>
-                “{q}”
-              </button>
-            ))}
+          <div className="chat-hint">
+            Log interaction details here (e.g., "Met Dr. Smith, discussed Prodo-X efficacy, positive
+            sentiment, shared brochure") or ask for help.
           </div>
         )}
 
@@ -81,14 +91,12 @@ export default function ChatPanel() {
           m.kind === "chart_note" ? (
             <div key={m.id}>
               <div className="msg msg--agent" style={{ marginBottom: 8 }}>
-                <div className="msg__label">AI Agent</div>
                 {m.content.split("\n\n")[0]}
               </div>
               <ChartNote draft={m.draft} />
             </div>
           ) : (
-            <div key={m.id} className={`msg msg--${m.role}`}>
-              {m.role === "agent" && <div className="msg__label">AI Agent</div>}
+            <div key={m.id} className={`msg msg--${m.kind === "success" ? "success" : m.role}`}>
               {m.content}
               {m.logged?.compliance_flag && (
                 <div className="compliance-flag">⚑ Flagged for compliance review</div>
@@ -110,21 +118,24 @@ export default function ChatPanel() {
         <input
           type="text"
           placeholder={
-            stage === "confirming" ? "Say “yes” to log it, or tell me what to change…" : "Describe the interaction…"
+            stage === "confirming" ? 'Say "yes" to log it, or tell me what to change…' : "Describe Interaction..."
           }
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && submit(input)}
         />
-        <button className="btn btn-ai" onClick={() => submit(input)} disabled={isThinking}>
-          Send
-        </button>
         {messages.length > 0 && (
-          <button className="btn btn-ghost" type="button" onClick={() => dispatch(resetChat())}>
+          <button className="new-session-btn" type="button" onClick={() => dispatch(resetChat())}>
             New
           </button>
         )}
+        <button className="log-btn" onClick={() => submit(input)} disabled={isThinking}>
+          <span className="log-btn__icon">
+            <LogIcon />
+          </span>
+          Log
+        </button>
       </div>
-    </div>
+    </>
   );
 }

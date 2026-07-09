@@ -74,6 +74,7 @@ class Interaction(Base):
     raw_notes = Column(Text, nullable=True)              # original free text / chat transcript
     ai_summary = Column(Text, nullable=True)              # LLM-generated summary
     sentiment = Column(Enum(Sentiment), nullable=True, default=Sentiment.UNKNOWN)
+    key_outcomes = Column(Text, nullable=True)            # key outcomes / agreements from the discussion
 
     follow_up_required = Column(Boolean, default=False)
     follow_up_notes = Column(Text, nullable=True)

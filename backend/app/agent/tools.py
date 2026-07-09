@@ -89,6 +89,7 @@ def log_interaction_tool(db: Session, hcp_id: str, rep_name: str, source: str,
         materials_shared=structured_fields.get("materials_shared"),
         samples_dropped=structured_fields.get("samples_dropped"),
         sentiment=structured_fields.get("sentiment", "unknown"),
+        key_outcomes=structured_fields.get("key_outcomes"),
         follow_up_required=structured_fields.get("follow_up_required", False),
         follow_up_notes=structured_fields.get("follow_up_notes"),
         follow_up_date=structured_fields.get("follow_up_date"),
@@ -170,7 +171,18 @@ def schedule_followup_tool(db: Session, interaction_id: str, follow_up_date: str
 # Extraction helper (LLM-powered entity/summary extraction from free text/chat)
 # ---------------------------------------------------------------------------
 EXTRACTION_SYSTEM_PROMPT = """You are an information-extraction engine for a pharmaceutical CRM.
-Extract structured fields from a field rep's free-text description of an HCP interaction.
+
+You will be given the recent conversation between a field rep and a CRM
+assistant, ending with the rep's most recent message. Extract structured
+fields describing the HCP interaction being logged, using ALL turns of the
+conversation for context -- not just the last line.
+
+IMPORTANT: the rep's latest message is often a short, direct answer to a
+clarifying question the assistant just asked (e.g. just an HCP's first name,
+just the word "call", just "today", just "yes it was positive"). When that is
+the case, treat the short reply as the value for whatever field the
+assistant's previous message was asking about, rather than returning null
+just because the reply alone doesn't look like a full interaction summary.
 
 Return ONLY valid JSON (no markdown fences, no commentary) matching exactly this shape:
 {
@@ -183,17 +195,18 @@ Return ONLY valid JSON (no markdown fences, no commentary) matching exactly this
   "materials_shared": array of short strings or null,
   "samples_dropped": array of {"product": string, "qty": number} or null,
   "sentiment": one of ["positive","neutral","negative"] or null,
+  "key_outcomes": string or null (key outcomes / agreements / commitments made during the interaction),
   "follow_up_required": boolean,
   "follow_up_notes": string or null,
   "follow_up_date": ISO-8601 date string or null
 }
-If a field cannot be determined from the text, use null (or false for booleans, empty array where natural).
-Never invent an HCP name, product, or date that is not implied by the text.
+If a field truly cannot be determined from the conversation, use null (or false for booleans, empty array where natural).
+Never invent an HCP name, product, or date that is not implied by the conversation.
 """
 
 
-def extract_entities_from_text(user_text: str) -> Dict[str, Any]:
-    return call_llm_json(EXTRACTION_SYSTEM_PROMPT, user_text)
+def extract_entities_from_text(conversation_text: str) -> Dict[str, Any]:
+    return call_llm_json(EXTRACTION_SYSTEM_PROMPT, conversation_text)
 
 
 # ---------------------------------------------------------------------------

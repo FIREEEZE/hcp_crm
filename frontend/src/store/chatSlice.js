@@ -45,7 +45,7 @@ const chatSlice = createSlice({
           id: nanoid(),
           role: "agent",
           content: data.reply,
-          kind: data.stage === "confirming" ? "chart_note" : "text",
+          kind: data.stage === "confirming" ? "chart_note" : data.stage === "logged" ? "success" : "text",
           draft: data.stage === "confirming" ? data.draft_interaction : null,
           logged: data.stage === "logged" ? data.logged_interaction : null,
         });
@@ -56,10 +56,13 @@ const chatSlice = createSlice({
       .addCase(sendMessage.rejected, (state, action) => {
         state.isThinking = false;
         state.error = action.error.message;
+
+        // Show the real backend error message when available.
+        const msg = action.error?.message || "Unknown error";
         state.messages.push({
           id: nanoid(),
           role: "agent",
-          content: "Sorry, I hit an error reaching the AI agent. Please try again.",
+          content: `AI agent request failed: ${msg}.`,
           kind: "text",
         });
       });

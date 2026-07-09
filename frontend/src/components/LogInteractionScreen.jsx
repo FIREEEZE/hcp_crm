@@ -1,41 +1,22 @@
-import { useState } from "react";
-import InteractionForm from "./InteractionForm";
-import ChatPanel from "./ChatPanel";
+import InteractionPreviewPanel from "./InteractionPreviewPanel.jsx";
+import ChatPanel from "./ChatPanel.jsx";
 
+/**
+ * This screen is AI-driven only: the rep never types directly into a form
+ * field. Every field on the left is a read-only reflection of the LangGraph
+ * agent's current draft, built from the free-text conversation on the right
+ * (see chatSlice / POST /api/chat). The left panel updates live as the agent
+ * extracts more structured detail turn by turn.
+ */
 export default function LogInteractionScreen() {
-  const [mode, setMode] = useState("form"); // 'form' | 'chat'
-
   return (
-    <div className="main-panel">
-      <div className="panel-header">
-        <div>
-          <div className="panel-header__title">Log Interaction</div>
-          <div className="panel-header__desc">
-            Capture a field visit, call, or meeting — by form or by talking it through.
-          </div>
-        </div>
-        <div className="mode-toggle" role="tablist" aria-label="Log interaction mode">
-          <button
-            role="tab"
-            aria-selected={mode === "form"}
-            className={`mode-toggle__btn ${mode === "form" ? "mode-toggle__btn--active" : ""}`}
-            onClick={() => setMode("form")}
-          >
-            📋 Form
-          </button>
-          <button
-            role="tab"
-            aria-selected={mode === "chat"}
-            className={`mode-toggle__btn mode-toggle__btn--chat ${
-              mode === "chat" ? "mode-toggle__btn--active" : ""
-            }`}
-            onClick={() => setMode("chat")}
-          >
-            ✦ Chat with AI
-          </button>
-        </div>
+    <div className="two-pane">
+      <div className="panel form-panel">
+        <InteractionPreviewPanel />
       </div>
-      <div className="panel-body">{mode === "form" ? <InteractionForm /> : <ChatPanel />}</div>
+      <div className="panel chat-panel">
+        <ChatPanel />
+      </div>
     </div>
   );
 }
