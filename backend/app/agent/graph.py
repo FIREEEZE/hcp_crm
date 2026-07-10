@@ -91,7 +91,11 @@ def resolve_hcp(state: AgentState, db: Session) -> AgentState:
         state["hcp_matches"] = []
         return state
 
+
+    # Always attempt DB resolution based on the extracted/mentioned name.
+    # If DB returns exactly one match, we resolve.
     matches = tools.lookup_hcp_tool(db, name)
+
     state["hcp_matches"] = matches
     if len(matches) == 1:
         state["resolved_hcp_id"] = matches[0]["id"]
@@ -106,19 +110,88 @@ def check_missing_fields(state: AgentState) -> AgentState:
     draft = state["draft_interaction"]
     missing = []
 
+    user_msg = (state.get("user_message") or "").strip().lower()
+
+    # 1) Always clarify HCP resolution
     if not state.get("resolved_hcp_id"):
         missing.append("hcp_matches" if state.get("hcp_matches") else "hcp_name")
+
+    # 2) Required core fields
     if not draft.get("interaction_type"):
         missing.append("interaction_type")
-    if not draft.get("date"):
+
+    # Date: also clarify relative dates so we don't silently assume
+    relative_date_triggers = [
+        "today",
+        "yesterday",
+        "tomorrow",
+        "last week",
+        "this week",
+        "next week",
+        "last month",
+        "this month",
+        "next month",
+    ]
+    date_is_relative = any(t in user_msg for t in relative_date_triggers)
+
+    if not draft.get("date") or (draft.get("date") and date_is_relative):
         missing.append("date")
+
+    # Ensure we have a resolved name for user-facing confirmation
+    if draft.get("hcp_name_mentioned") and not draft.get("hcp_name_resolved"):
+        if "hcp_name" not in missing:
+            missing.append("hcp_name")
+
+    # 3) Step-by-step “every field if not given”
+    # Topics / products / materials / samples
+    if not draft.get("topics_discussed"):
+        missing.append("topics_discussed")
+    # products_discussed question removed by request
+
+    if not draft.get("materials_shared"):
+        missing.append("materials_shared")
+    if not draft.get("samples_dropped"):
+        missing.append("samples_dropped")
+
+    # Sentiment
+    if not draft.get("sentiment"):
+        missing.append("sentiment")
+
+    # Follow-up
+    if draft.get("follow_up_required") is None:
+        missing.append("follow_up_required")
+    # If follow-up required, we need follow up date + notes
+    if draft.get("follow_up_required"):
+        if not draft.get("follow_up_date"):
+            missing.append("follow_up_date")
+        if draft.get("follow_up_notes") in (None, "", []):
+            missing.append("follow_up_notes")
 
     state["missing_fields"] = missing
     return state
 
 
+
+
 def _route_after_missing_check(state: AgentState) -> Literal["clarify", "confirm"]:
-    return "clarify" if state["missing_fields"] else "confirm"
+    route = "clarify" if state["missing_fields"] else "confirm"
+
+    # Debug: helps verify why we are skipping follow-ups.
+    # (Printed server-side to terminal running uvicorn.)
+    try:
+        print(
+            "[agent][missing_check]"\
+            , "user_message=", (state.get("user_message") or "")[:120],
+            "missing_fields=", state.get("missing_fields"),
+            "route=", route,
+            "stage(before)=", state.get("stage"),
+            "draft_interaction.date=", (state.get("draft_interaction") or {}).get("date"),
+        )
+    except Exception:
+        pass
+
+    return route
+
 
 
 # ---------------------------------------------------------------------------
@@ -126,21 +199,60 @@ def _route_after_missing_check(state: AgentState) -> Literal["clarify", "confirm
 # ---------------------------------------------------------------------------
 def request_clarification(state: AgentState) -> AgentState:
     missing = state["missing_fields"]
-    if "hcp_matches" in missing and len(state.get("hcp_matches", [])) > 1:
-        names = ", ".join(f'{m["name"]} ({m.get("institution") or "n/a"})' for m in state["hcp_matches"])
+
+    # Ask one question at a time: pick the first missing field in order.
+    # (The order is defined by check_missing_fields.)
+    def _first_of(fields):
+        for f in fields:
+            if f in missing:
+                return f
+        return None
+
+    # HCP
+    field = _first_of(["hcp_matches", "hcp_name"])
+    if field == "hcp_matches" and len(state.get("hcp_matches", [])) > 1:
+        names = ", ".join(
+            f'{m["name"]} ({m.get("institution") or "n/a"})' for m in state["hcp_matches"]
+        )
         state["reply"] = f"I found a few HCPs matching that name: {names}. Which one did you mean?"
-    elif "hcp_name" in missing:
+    elif field == "hcp_name":
         state["reply"] = "Which HCP was this interaction with?"
+
+    # Interaction type / Date
     elif "interaction_type" in missing:
-        state["reply"] = "Got it. Was this a visit, call, email, virtual meeting, conference, or sample drop?"
+        state["reply"] = "What was the interaction type (visit, call, email, virtual meeting, conference, or sample drop)?"
     elif "date" in missing:
         state["reply"] = "What date did this interaction happen?"
+
+    # Topics / Products / Materials / Samples
+    elif "topics_discussed" in missing:
+        state["reply"] = "What topics did you discuss (e.g., efficacy, safety, patient selection, guidelines)?"
+    elif "products_discussed" in missing:
+        state["reply"] = "Which product(s) were discussed?"
+    elif "materials_shared" in missing:
+        state["reply"] = "What materials were shared (brochure, slides, protocol, etc.)?"
+    elif "samples_dropped" in missing:
+        state["reply"] = "Were samples dropped? If yes, list product and quantity."
+
+    # Sentiment
+    elif "sentiment" in missing:
+        state["reply"] = "Overall sentiment: positive, neutral, or negative?"
+
+    # Follow-up
+    elif "follow_up_required" in missing:
+        state["reply"] = "Was a follow-up required (yes/no)?"
+    elif "follow_up_date" in missing:
+        state["reply"] = "What is the follow-up date?"
+    elif "follow_up_notes" in missing:
+        state["reply"] = "Any follow-up notes or details?"
+
     else:
         state["reply"] = "Could you give me a bit more detail about the interaction?"
 
     state["stage"] = "collecting"
     state["requires_confirmation"] = False
     return state
+
 
 
 # ---------------------------------------------------------------------------
